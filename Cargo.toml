@@ -1,0 +1,14 @@
+[package]
+name = "atomic-tagged-ptr"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+
+[lib]
+name = "atomic_tagged_ptr"
+path = "src/lib.rs"
+
+[[bin]]
+name = "atomic_tagged_ptr"
+path = "src/main.rs"
