@@ -297,7 +297,7 @@ mod tests {
             // Trying to CAS with wrong old value to force failure
             match tagged.compare_exchange(
                 ptr2, // Wrong pointer
-                99,   // Wrong tag
+                1,    // Wrong tag
                 ptr,
                 0,
                 Ordering::Relaxed,

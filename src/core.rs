@@ -19,9 +19,10 @@ impl<T, C: TagConfig> AtomicTaggedPtrGeneric<T, C> {
     #[inline]
     pub fn new(ptr: *const T, tag: usize) -> Self {
         C::validate_tag(tag);
-        debug_assert_eq!(ptr as usize & ((1 << C::TAG_BITS) - 1), 0, "Pointer not aligned");
+        assert_eq!(ptr as usize & ((1 << C::TAG_BITS) - 1), 0, "Pointer not aligned");
+        let tag_mask = (1usize << C::TAG_BITS) - 1;
         Self {
-            inner: AtomicUsize::new((ptr as usize) | tag),
+            inner: AtomicUsize::new((ptr as usize) | (tag & tag_mask)),
             _marker: std::marker::PhantomData,
         }
     }
@@ -44,19 +45,20 @@ impl<T, C: TagConfig> AtomicTaggedPtrGeneric<T, C> {
     /// Store pointer and tag atomically.
     #[inline]
     pub fn store(&self, ptr: *const T, tag: usize, order: Ordering) {
-        debug_assert_eq!(ptr as usize & ((1 << C::TAG_BITS) - 1), 0);
+        assert_eq!(ptr as usize & ((1 << C::TAG_BITS) - 1), 0, "Pointer not aligned");
         C::validate_tag(tag);
-        self.inner.store((ptr as usize) | tag, order);
+        let tag_mask = (1usize << C::TAG_BITS) - 1;
+        self.inner.store((ptr as usize) | (tag & tag_mask), order);
     }
 
     /// Atomically swap pointer and tag, returning the old value.
     #[inline]
     pub fn swap(&self, new_ptr: *const T, new_tag: usize, order: Ordering) -> (*const T, usize) {
-        debug_assert_eq!(new_ptr as usize & ((1 << C::TAG_BITS) - 1), 0);
+        assert_eq!(new_ptr as usize & ((1 << C::TAG_BITS) - 1), 0, "Pointer not aligned");
         C::validate_tag(new_tag);
         let tag_mask = (1usize << C::TAG_BITS) - 1;
         let ptr_mask = !0usize << C::TAG_BITS;
-        let new_packed = (new_ptr as usize) | new_tag;
+        let new_packed = (new_ptr as usize) | (new_tag & tag_mask);
         let old = self.inner.swap(new_packed, order);
         ((old & ptr_mask) as *const T, old & tag_mask)
     }
@@ -72,15 +74,15 @@ impl<T, C: TagConfig> AtomicTaggedPtrGeneric<T, C> {
         success: Ordering,
         failure: Ordering,
     ) -> Result<(*const T, usize), (*const T, usize)> {
-        debug_assert_eq!(expect_ptr as usize & ((1 << C::TAG_BITS) - 1), 0);
-        debug_assert_eq!(new_ptr as usize & ((1 << C::TAG_BITS) - 1), 0);
+        assert_eq!(expect_ptr as usize & ((1 << C::TAG_BITS) - 1), 0, "Pointer not aligned");
+        assert_eq!(new_ptr as usize & ((1 << C::TAG_BITS) - 1), 0, "Pointer not aligned");
         C::validate_tag(expect_tag);
         C::validate_tag(new_tag);
 
-        let expect = (expect_ptr as usize) | expect_tag;
-        let new = (new_ptr as usize) | new_tag;
         let tag_mask = (1usize << C::TAG_BITS) - 1;
         let ptr_mask = !0usize << C::TAG_BITS;
+        let expect = (expect_ptr as usize) | (expect_tag & tag_mask);
+        let new = (new_ptr as usize) | (new_tag & tag_mask);
 
         self.inner
             .compare_exchange(expect, new, success, failure)
@@ -99,15 +101,15 @@ impl<T, C: TagConfig> AtomicTaggedPtrGeneric<T, C> {
         success: Ordering,
         failure: Ordering,
     ) -> Result<(*const T, usize), (*const T, usize)> {
-        debug_assert_eq!(expect_ptr as usize & ((1 << C::TAG_BITS) - 1), 0);
-        debug_assert_eq!(new_ptr as usize & ((1 << C::TAG_BITS) - 1), 0);
+        assert_eq!(expect_ptr as usize & ((1 << C::TAG_BITS) - 1), 0, "Pointer not aligned");
+        assert_eq!(new_ptr as usize & ((1 << C::TAG_BITS) - 1), 0, "Pointer not aligned");
         C::validate_tag(expect_tag);
         C::validate_tag(new_tag);
 
-        let expect = (expect_ptr as usize) | expect_tag;
-        let new = (new_ptr as usize) | new_tag;
         let tag_mask = (1usize << C::TAG_BITS) - 1;
         let ptr_mask = !0usize << C::TAG_BITS;
+        let expect = (expect_ptr as usize) | (expect_tag & tag_mask);
+        let new = (new_ptr as usize) | (new_tag & tag_mask);
 
         self.inner
             .compare_exchange_weak(expect, new, success, failure)
@@ -132,14 +134,15 @@ impl<T, C: TagConfig> AtomicTaggedPtrGeneric<T, C> {
         let new_tag = f(old_tag);
         C::validate_tag(new_tag);
 
-        let _ = self.inner.compare_exchange(
+        match self.inner.compare_exchange(
             old,
-            ptr | new_tag,
+            ptr | (new_tag & tag_mask),
             order,
             Ordering::Relaxed,
-        );
-
-        old_tag
+        ) {
+            Ok(_) => old_tag,
+            Err(current) => current & tag_mask,
+        }
     }
 
     /// Load only the tag.

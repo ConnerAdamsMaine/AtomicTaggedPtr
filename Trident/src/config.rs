@@ -6,7 +6,7 @@ pub trait TagConfig: Copy {
     const MAX_TAG: usize = (1 << Self::TAG_BITS) - 1;
 
     fn validate_tag(tag: usize) {
-        debug_assert!(tag <= Self::MAX_TAG, "Tag {} exceeds maximum {}", tag, Self::MAX_TAG);
+        assert!(tag <= Self::MAX_TAG, "Tag {} exceeds maximum {}", tag, Self::MAX_TAG);
     }
 }
 
